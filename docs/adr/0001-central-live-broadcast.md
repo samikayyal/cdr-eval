@@ -32,7 +32,7 @@ When the manager confirms Add, the server reads the current playlist and checks 
 
 Each playlist entry has a Move to… action that uses the same gap picker as Choose position on phones and laptops. Moving the playing entry lets it finish and immediately updates Up next to its successor in the revised rotation. For example, moving the playing B to the end of A → B → C → D makes A next by wraparound.
 
-Removing a playlist entry takes one tap and offers Undo. A removed on-air entry finishes playing. The last playable entry is protected. To delete a recording from the library, the manager removes all its playlist entries and explicitly confirms deletion. Song Discovery shows the number of entries using the track and links to Playlist Management. If the recording is still finishing on air, its audio file is retained until playback ends.
+Removing a playlist entry takes one tap and offers Undo. Removing the on-air entry advances the broadcast to its next playable entry. The last playable entry is protected. Permanently deleting a recording from the library requires confirmation and removes all its playlist entries and their Undo tokens in the same transaction. If the recording is on air, it finishes playing before its audio is purged. Song Discovery shows the number of entries using the track and links to Playlist Management.
 
 The station exposes the playlist's distinct tracks with titles and artists through `/api/credits`.
 

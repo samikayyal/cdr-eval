@@ -57,7 +57,9 @@ class Broadcast:
         await finished.wait()
         return True
 
-    def update_playlist(self, playlist: tuple[PlaylistEntry, ...]) -> asyncio.Event | None:
+    def update_playlist(
+        self, playlist: tuple[PlaylistEntry, ...], *, finish_on_air: bool = False,
+    ) -> asyncio.Event | None:
         previous = self._playlist
         self._playlist = playlist
         if self._on_air is None:
@@ -69,15 +71,17 @@ class Broadcast:
                 self._save_position(position)
                 return None
 
-        # Advance the broadcast to the removed entry's first surviving successor.
+        # Find the on-air entry's first surviving successor even after later playlist edits.
         by_id = {entry.id: entry for entry in playlist}
         start = previous.index(self._up_next) if self._up_next else 0
         self._up_next = next(
             (by_id[entry.id] for entry in previous[start:] + previous[:start] if entry.id in by_id),
             playlist[0] if playlist else None,
         )
-        self._interrupt_on_air()
-        return self._on_air_finished
+        if not finish_on_air and any(entry.id == self._on_air.id for entry in previous):
+            self._interrupt_on_air()
+            return self._on_air_finished
+        return None
 
     def _interrupt_on_air(self) -> None:
         self._skip_on_air = True

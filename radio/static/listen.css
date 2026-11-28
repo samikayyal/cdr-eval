@@ -795,6 +795,26 @@ ol.song-list {
   gap: 0.5rem;
 }
 
+.library-result {
+  container-type: inline-size;
+}
+
+.library-result-add {
+  white-space: normal;
+}
+
+@container (max-width: 20rem) {
+  .library-result-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    inline-size: 100%;
+  }
+
+  .library-result-add {
+    grid-column: 1 / -1;
+  }
+}
+
 #youtube-pagination {
   display: flex;
   flex-wrap: wrap;
@@ -850,6 +870,30 @@ ol.song-list {
 
 .preview-panel::backdrop {
   background: #25201d66;
+}
+
+#song-actions-panel {
+  inset: auto 0 0;
+  width: min(100%, 40rem);
+  max-width: 100%;
+  margin: 0 auto;
+  padding-block-end: calc(1rem + env(safe-area-inset-bottom));
+  border-radius: 1rem 1rem 0 0;
+}
+
+#song-actions-title {
+  min-inline-size: 0;
+  margin-block: auto;
+  text-align: start;
+}
+
+#song-actions-options {
+  display: grid;
+  gap: 0.35rem;
+}
+
+#song-actions-options button {
+  text-align: start;
 }
 
 .preview-top {
@@ -1067,8 +1111,12 @@ ol.song-list {
     justify-self: start;
   }
 
+  #playlist-panel {
+    padding-inline: 0.5rem;
+  }
+
   #playlist-list {
-    padding-inline: 1.65rem 0.3rem;
+    padding-inline: 1.4rem 0.15rem;
   }
 
   .playlist-row {
@@ -1079,13 +1127,17 @@ ol.song-list {
   .playlist-row-controls {
     gap: 0;
   }
+
+  .playlist-row .song {
+    overflow-wrap: break-word;
+  }
 }
 
 @media (max-width: 34rem) {
   #manager-nav nav {
     flex-basis: 100%;
     display: grid;
-    grid-template-columns: auto 1fr 1fr;
+    grid-template-columns: auto auto minmax(0, 1fr);
     align-items: stretch;
   }
 

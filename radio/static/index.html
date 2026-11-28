@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Al Qubtan Restaurants Radio</title>
-  <link rel="stylesheet" href="/static/listen.css?v=2">
-  <script type="module" src="/static/listen.js"></script>
-  <script type="module" src="/static/management.js"></script>
+  <link rel="stylesheet" href="/static/listen.css?v=3">
+  <script type="module" src="/static/listen.js?v=3"></script>
+  <script type="module" src="/static/management.js?v=3"></script>
 </head>
 <body>
   <header class="masthead">
@@ -22,7 +22,7 @@
       <div id="manager-nav" hidden>
         <nav role="tablist" aria-label="Station" data-i18n-aria-label="Station">
           <button id="listen-tab" type="button" role="tab" aria-controls="listen-panel" aria-selected="true" data-i18n="Listen">Listen</button>
-          <button id="playlist-tab" type="button" role="tab" aria-controls="playlist-panel" aria-selected="false" tabindex="-1" data-i18n="Playlist Management">Playlist Management</button>
+          <button id="playlist-tab" type="button" role="tab" aria-controls="playlist-panel" aria-selected="false" tabindex="-1" data-i18n="Playlist">Playlist</button>
           <button id="discovery-tab" type="button" role="tab" aria-controls="discovery-panel" aria-selected="false" tabindex="-1" data-i18n="Song Discovery">Song Discovery</button>
         </nav>
         <button id="sign-out" type="button" class="secondary" data-i18n="Sign out">Sign out</button>
@@ -137,7 +137,7 @@
             <ul id="youtube-recordings" class="song-list"></ul>
             <nav id="youtube-pagination" aria-label="YouTube result pages" data-i18n-aria-label="YouTube result pages" hidden>
               <button id="youtube-previous" class="secondary" type="button" aria-controls="youtube-recordings" data-i18n="Previous">Previous</button>
-              <span role="status"><span data-i18n="Page">Page</span> <bdi id="youtube-page"></bdi></span>
+              <span role="status"><span data-i18n="Page">Page</span> <bdi id="youtube-page"></bdi> <span data-i18n="of">of</span> <bdi id="youtube-page-count"></bdi></span>
               <button id="youtube-next" class="secondary" type="button" aria-controls="youtube-recordings" data-i18n="Next">Next</button>
             </nav>
           </section>
@@ -147,6 +147,16 @@
           </section>
         </div>
       </section>
+
+      <dialog id="song-actions-panel" class="preview-panel" aria-labelledby="song-actions-title">
+        <div class="preview-top">
+          <h2 id="song-actions-title" dir="auto"></h2>
+          <button id="close-song-actions" class="secondary preview-close" type="button" aria-label="Close" data-i18n-aria-label="Close" autofocus>
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <div id="song-actions-options"></div>
+      </dialog>
 
       <dialog id="placement-panel" class="preview-panel" aria-labelledby="placement-heading">
         <div class="preview-top">
@@ -176,7 +186,7 @@
       <dialog id="delete-recording-panel" class="preview-panel" aria-labelledby="delete-recording-heading" aria-describedby="delete-recording-track delete-recording-warning">
         <h2 id="delete-recording-heading" data-i18n="Delete recording permanently?">Delete recording permanently?</h2>
         <div id="delete-recording-track"></div>
-        <p id="delete-recording-warning" data-i18n="Deleting the recording also removes Undo for its playlist entries.">Deleting the recording also removes Undo for its playlist entries.</p>
+        <p id="delete-recording-warning" data-i18n="This permanently deletes the recording and removes all of its playlist entries. Any Undo for those entries will expire.">This permanently deletes the recording and removes all of its playlist entries. Any Undo for those entries will expire.</p>
         <p id="delete-recording-message" class="message" role="status" hidden></p>
         <form id="delete-recording-form">
           <fieldset id="delete-recording-controls" class="actions">

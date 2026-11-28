@@ -1067,15 +1067,17 @@ ol.song-list {
     justify-self: start;
   }
 
+  #playlist-list {
+    padding-inline: 1.65rem 0.3rem;
+  }
+
   .playlist-row {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: "grip song" "grip actions";
-    gap: 0.35rem 0.55rem;
-    padding-inline: 0.15rem;
+    gap: 0.25rem;
+    padding-inline: 0;
   }
 
   .playlist-row-controls {
-    flex-wrap: wrap;
+    gap: 0;
   }
 }
 

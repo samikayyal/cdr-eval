@@ -1,5 +1,5 @@
-import { setLabel } from "./language.js";
-import { broadcastUpdates, songText } from "./listen.js";
+import { setLabel } from "./language.js?v=3";
+import { broadcastUpdates, songText } from "./listen.js?v=3";
 import { enablePlaylistDrag } from "./playlist-drag.js";
 
 const get = (id) => document.getElementById(id);
@@ -23,7 +23,6 @@ const youtubeResultsTab = get("youtube-results-tab");
 const libraryResultsTab = get("library-results-tab");
 const resultTabs = [youtubeResultsTab, libraryResultsTab];
 const searchResults = get("search-results");
-const youtubeResults = get("youtube-results");
 const youtubeRecordings = get("youtube-recordings");
 const youtubeMessage = get("youtube-message");
 const youtubePagination = get("youtube-pagination");
@@ -48,6 +47,10 @@ const downloadedSongsEmpty = get("downloaded-songs-empty");
 const discoveryMessage = get("discovery-message");
 const playlistMessage = get("playlist-message");
 const searchMessage = get("search-message");
+const songActionsPanel = get("song-actions-panel");
+const songActionsTitle = get("song-actions-title");
+const songActionsOptions = get("song-actions-options");
+const mobileSongActions = matchMedia("(max-width: 40rem)");
 const placementPanel = get("placement-panel");
 const placementHeading = get("placement-heading");
 const placementTrack = get("placement-track");
@@ -88,7 +91,6 @@ const errors = {
   "entry_not_found": "This playlist entry is no longer available.",
   "last_playable_entry": "Keep at least one playable entry in the playlist.",
   "undo_unavailable": "This removal can no longer be undone.",
-  "track_in_use": "Remove all playlist entries using this recording before deleting it.",
   "youtube_search_failed": "YouTube search is unavailable. You can still upload a recording.",
   "youtube_search_busy": "YouTube search is busy. Try again shortly.",
   "youtube_retrieval_failed": "Could not retrieve this YouTube recording. You can upload a file instead.",
@@ -191,6 +193,7 @@ function setSignedIn(signedIn) {
   listenPanel.removeAttribute("role");
   listenPanel.setAttribute("aria-labelledby", "listen-heading");
   openTab(tabs[0]);
+  songActionsPanel.close();
   previewPanel.close();
   placementPanel.close();
   deletionPanel.close();
@@ -443,6 +446,21 @@ function songActions(track, options) {
     trigger.focus();
     action();
   }, className)));
+  trigger.addEventListener("click", (event) => {
+    if (mobileSongActions.matches) {
+      event.preventDefault();
+      closeSongActions();
+      songActionsTitle.textContent = track.title;
+      songActionsOptions.replaceChildren(...options.map(([label, action, className]) =>
+        actionButton(label, () => {
+          songActionsPanel.close();
+          action();
+        }, className),
+      ));
+      trigger.focus({ preventScroll: true });
+      songActionsPanel.showModal();
+    }
+  });
   details.append(trigger, actions);
   return details;
 }
@@ -735,6 +753,17 @@ function closeSongActions() {
   return menu;
 }
 
+get("close-song-actions").addEventListener("click", () => songActionsPanel.close());
+songActionsPanel.addEventListener("click", (event) => {
+  if (event.target === songActionsPanel) {
+    const bounds = songActionsPanel.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+        event.clientY < bounds.top || event.clientY >= bounds.bottom) {
+      songActionsPanel.close();
+    }
+  }
+});
+
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".song-actions")) {
     closeSongActions();
@@ -769,7 +798,7 @@ async function searchLibrary() {
   showMessage(searchMessage, tracks.length ? "" : "No matching recordings.");
   searchResults.replaceChildren(...tracks.map(({ track, entry_count: count }) => {
     const item = document.createElement("li");
-    item.className = "discovery-row";
+    item.className = "discovery-row library-result";
     const song = songText(track);
     const usage = document.createElement("span");
     usage.className = "song-artist";
@@ -780,17 +809,15 @@ async function searchLibrary() {
     usage.append(label, " ", number);
     song.append(usage);
     const actions = document.createElement("div");
-    actions.className = "discovery-actions";
-    const options = [[
-      count ? "View playlist entries" : "View in Playlist Management",
-      () => openTab(get("playlist-tab"), track.id, count > 0),
-    ]];
-    if (!count) {
-      options.push(["Delete recording", () => confirmRecordingDeletion(track)]);
-    }
+    actions.className = "discovery-actions library-result-actions";
+    const options = [
+      [count ? "View playlist entries" : "View in Playlist Management",
+        () => openTab(get("playlist-tab"), track.id, count > 0)],
+      ["Delete recording", () => confirmRecordingDeletion(track), "secondary danger"],
+    ];
     actions.append(
+      actionButton("Add to playlist", () => openPlacement(track), "library-result-add"),
       actionButton("Preview", () => startPreview(track)),
-      actionButton("Add to playlist", () => openPlacement(track), ""),
       songActions(track, options),
     );
     item.append(song, actions);
@@ -816,12 +843,7 @@ deletionForm.addEventListener("submit", (event) => {
   const track = deletingTrack;
   const fromDownloadedSongs = !playlistPanel.hidden && !downloadedSongsPanel.hidden;
   withButton(deletionControls, deletionMessage, async () => {
-    const response = await request(`/library/${track.id}?confirm=true`, { method: "DELETE" }, 409);
-    if (response.status === 409) {
-      showMessage(deletionMessage, errors.track_in_use);
-      refreshLibraryResults();
-      return;
-    }
+    const response = await request(`/library/${track.id}?confirm=true`, { method: "DELETE" });
     deletionPanel.close();
     const focusTarget = fromDownloadedSongs ? downloadedSongsTab : searchForm.elements.query;
     focusTarget.focus();
@@ -970,13 +992,17 @@ function renderYoutubePage(page = 1) {
   youtubePagination.hidden = pageCount <= 1;
   youtubePrevious.disabled = page <= 1;
   youtubeNext.disabled = page >= pageCount;
-  get("youtube-page").textContent = `${page} / ${pageCount}`;
+  get("youtube-page").textContent = page;
+  get("youtube-page-count").textContent = pageCount;
 }
 
 for (const [button, step] of [[youtubePrevious, -1], [youtubeNext, 1]]) {
   button.addEventListener("click", () => {
     renderYoutubePage(youtubePage + step);
-    youtubeResults.focus();
+    const first = youtubeRecordings.firstElementChild;
+    first.tabIndex = -1;
+    first.focus({ preventScroll: true });
+    first.scrollIntoView({ block: "start" });
   });
 }
 

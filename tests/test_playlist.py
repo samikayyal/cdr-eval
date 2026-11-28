@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from threading import Barrier
-from time import monotonic
+from time import monotonic, sleep
 
 import httpx
 
@@ -32,7 +32,6 @@ def test_remove_and_undo_one_occurrence_without_losing_its_neighbors(station: st
         first_id, duplicate_id, last_id = entry_ids(client)
         usage = "/api/manager/library/usage?q=Harbor+Lights"
         assert client.get(usage).json() == [{"track": a["track"], "entry_count": 2}]
-        assert client.delete(f"/api/manager/library/{a['track']['id']}?confirm=true").status_code == 409
 
         removed = client.delete(f"/api/manager/playlist/{duplicate_id}")
         assert removed.status_code == 200
@@ -65,9 +64,68 @@ def test_cannot_remove_the_last_playable_entry_when_another_recording_is_unreada
             )
         response = client.delete(f"/api/manager/playlist/{a['id']}")
         assert response.status_code == 409
+        deletion = client.delete(f"/api/manager/library/{a['track']['id']}?confirm=true")
+        assert deletion.status_code == 409
+        assert deletion.json()["detail"] == "last_playable_entry"
         assert entry_ids(client) == [a["id"], b["id"]]
         assert client.delete(f"/api/manager/playlist/{b['id']}").status_code == 200
         assert entry_ids(client) == [a["id"]]
+
+
+def test_confirmed_recording_deletion_removes_repeated_entries_and_invalidates_undo(station: str) -> None:
+    with httpx.Client(base_url=station, trust_env=False) as client:
+        sign_in(client)
+        a, b = client.get("/api/manager/playlist/order").json()["entries"]
+        recording = f"/api/manager/library/{a['track']['id']}"
+        for track in (a["track"], b["track"], a["track"]):
+            assert client.post("/api/manager/playlist", json={"track_id": track["id"]}).status_code == 201
+        _, _, duplicate, surviving, _ = entry_ids(client)
+        removed = client.delete(f"/api/manager/playlist/{duplicate}")
+        assert removed.status_code == 200
+        assert client.delete(recording).status_code == 400
+        assert client.delete(f"{recording}?confirm=true").status_code == 204
+        assert entry_ids(client) == [b["id"], surviving]
+        assert client.get("/api/manager/library", params={"q": a["track"]["title"]}).json() == []
+        assert client.get(f"{recording}/preview").status_code == 404
+        assert client.post(f"/api/manager/playlist/undo/{removed.json()['undo_token']}").status_code == 404
+
+
+def test_deleting_the_on_air_recording_lets_it_finish(station: str, tmp_path: Path) -> None:
+    demo = Path(__file__).resolve().parents[1] / "radio/demo"
+    first_recording = (demo / "harbor-lights.mp3").read_bytes()
+    next_recording = (demo / "evening-tide.mp3").read_bytes()
+    with (
+        httpx.Client(base_url=station, trust_env=False) as manager,
+        httpx.Client(base_url=station, trust_env=False) as listener,
+        closing(sqlite3.connect(tmp_path / "station.sqlite3")) as database,
+    ):
+        sign_in(manager)
+        a, b = manager.get("/api/manager/playlist/order").json()["entries"]
+        track_id = a["track"]["id"]
+        recording = f"/api/manager/library/{track_id}"
+        with listener.stream("GET", "/live.mp3") as response:
+            packets = response.iter_raw()
+            played = bytearray(next(packets))
+            assert manager.delete(f"{recording}?confirm=true").status_code == 202
+            assert entry_ids(manager) == [b["id"]]
+            assert manager.get(f"{recording}/preview").status_code == 404
+            assert database.execute(
+                "SELECT pending_deletion FROM library_tracks WHERE id = ?", (track_id,),
+            ).fetchone() == (1,)
+            # Another playlist edit while the recording finishes must not interrupt it.
+            assert manager.post("/api/manager/playlist", json={"track_id": b["track"]["id"]}).status_code == 201
+            status = listener.get("/api/broadcast").json()
+            assert status["on_air"]["title"] == a["track"]["title"]
+            assert status["up_next"]["title"] == b["track"]["title"]
+            while len(played) < len(first_recording):
+                played.extend(next(packets))
+            assert played == first_recording
+            assert next_recording.startswith(next(packets))
+        deadline = monotonic() + 2
+        while database.execute("SELECT 1 FROM library_tracks WHERE id = ?", (track_id,)).fetchone():
+            assert monotonic() < deadline
+            sleep(0.01)
+        assert manager.delete(f"{recording}?confirm=true").status_code == 404
 
 
 def test_removing_the_on_air_entry_advances_both_listeners_and_undo_restores_its_slot(station: str) -> None:
@@ -88,7 +146,6 @@ def test_removing_the_on_air_entry_advances_both_listeners_and_undo_restores_its
 
         assert listener.delete(deletion).status_code == 401
         assert manager.delete(recording).status_code == 400
-        assert manager.delete(deletion).status_code == 409
         assert manager.get("/api/manager/library/usage", params={"q": "Harbor Lights"}).json() == [
             {"track": a["track"], "entry_count": 1},
         ]

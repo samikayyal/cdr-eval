@@ -191,8 +191,9 @@ def management_routes(database: Path, broadcast: Broadcast) -> APIRouter:
     staging = OnlinePreviews(database)
     deletions: set[Task[None]] = set()
 
-    async def finish_deletion(track_id: int, finished: Event) -> None:
-        await finished.wait()
+    async def finish_deletion(track_id: int, finished: Event | None = None) -> None:
+        if finished is not None:
+            await finished.wait()
         try:
             await run_in_threadpool(storage.purge_pending_track, database, track_id)
         except sqlite3.Error:
@@ -315,20 +316,20 @@ def management_routes(database: Path, broadcast: Broadcast) -> APIRouter:
         if not confirm:
             raise HTTPException(400, "confirm_track_deletion")
         async with playlist_edits:
-            finished = broadcast.on_air_completion(track_id)
             try:
-                deleted = await run_in_threadpool(
-                    storage.delete_unused_track, database, track_id, defer=finished is not None,
-                )
-            except storage.TrackInUse as error:
-                raise HTTPException(409, "track_in_use") from error
-            if not deleted:
+                updated = await run_in_threadpool(storage.schedule_track_deletion, database, track_id)
+            except storage.LastPlayableEntry as error:
+                raise HTTPException(409, "last_playable_entry") from error
+            if updated is None:
                 raise HTTPException(404, "track_not_found")
+            finished = broadcast.on_air_completion(track_id)
+            broadcast.update_playlist(updated, finish_on_air=finished is not None)
             if finished is not None:
                 deletion = create_task(finish_deletion(track_id, finished))
                 deletions.add(deletion)
                 deletion.add_done_callback(deletions.discard)
                 return Response(status_code=202)
+            await finish_deletion(track_id)
             return Response(status_code=204)
 
     @manager.get("/youtube")

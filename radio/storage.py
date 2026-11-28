@@ -1,5 +1,5 @@
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,10 +41,6 @@ class PlaylistGapChanged(Exception):
 
 
 class LastPlayableEntry(Exception):
-    pass
-
-
-class TrackInUse(Exception):
     pass
 
 
@@ -226,25 +222,25 @@ def update_track(
         return (Track(*row), read_playlist(connection)) if row else None
 
 
-def delete_unused_track(database: Path, track_id: int, *, defer: bool) -> bool:
+def schedule_track_deletion(database: Path, track_id: int) -> tuple[PlaylistEntry, ...] | None:
     with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("BEGIN IMMEDIATE")
-        if connection.execute("SELECT 1 FROM playlist_entries WHERE track_id = ?", (track_id,)).fetchone():
-            raise TrackInUse
-        if defer:
-            updated = connection.execute("""
-                UPDATE library_tracks SET pending_deletion = 1, original_sha256 = NULL
-                WHERE id = ? AND pending_deletion = 0
-            """, (track_id,))
-            if updated.rowcount:
-                connection.execute("DELETE FROM playlist_removals WHERE track_id = ?", (track_id,))
-                connection.execute("DELETE FROM youtube_imports WHERE track_id = ?", (track_id,))
-            return bool(updated.rowcount)
-        deleted = connection.execute(
-            "DELETE FROM library_tracks WHERE id = ? AND pending_deletion = 0", (track_id,),
-        )
-        return bool(deleted.rowcount)
+        updated = connection.execute("""
+            UPDATE library_tracks SET pending_deletion = 1, original_sha256 = NULL
+            WHERE id = ? AND pending_deletion = 0
+        """, (track_id,))
+        if not updated.rowcount:
+            return None
+
+        playlist = read_playlist(connection)
+        remaining = tuple(entry for entry in playlist if entry.track.id != track_id)
+        if len(remaining) != len(playlist):
+            protect_last_playable(connection, track_id, remaining)
+            connection.execute("DELETE FROM playlist_entries WHERE track_id = ?", (track_id,))
+            write_playlist_positions(connection, [entry.id for entry in remaining])
+        connection.execute("DELETE FROM playlist_removals WHERE track_id = ?", (track_id,))
+        connection.execute("DELETE FROM youtube_imports WHERE track_id = ?", (track_id,))
+        return remaining
 
 
 def purge_pending_track(database: Path, track_id: int) -> None:
@@ -321,6 +317,17 @@ def playable(connection: sqlite3.Connection, track_id: int) -> bool:
         return False
 
 
+def protect_last_playable(
+    connection: sqlite3.Connection, track_id: int, remaining: Iterable[PlaylistEntry],
+) -> None:
+    remaining_tracks = dict.fromkeys(entry.track.id for entry in remaining)
+    if not remaining_tracks or (
+        not any(playable(connection, other) for other in remaining_tracks)
+        and playable(connection, track_id)
+    ):
+        raise LastPlayableEntry
+
+
 def remove_playlist_entry(
     database: Path, entry_id: int, token: str,
 ) -> tuple[PlaylistEntry, ...] | None:
@@ -332,12 +339,7 @@ def remove_playlist_entry(
             return None
         position = entries.index(entry_id)
         track_id = playlist[position].track.id
-        remaining_tracks = dict.fromkeys(entry.track.id for entry in playlist if entry.id != entry_id)
-        if not remaining_tracks or (
-            not any(playable(connection, other) for other in remaining_tracks)
-            and playable(connection, track_id)
-        ):
-            raise LastPlayableEntry
+        protect_last_playable(connection, track_id, (entry for entry in playlist if entry.id != entry_id))
 
         connection.execute("""
             INSERT INTO playlist_removals (token, entry_id, track_id, position, after_entry_id, before_entry_id)

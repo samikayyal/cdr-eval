@@ -1,5 +1,5 @@
-import { setLabel } from "./language.js?v=3";
-import { broadcastUpdates, songText } from "./listen.js?v=3";
+import { setLabel } from "./language.js?v=4";
+import { broadcastUpdates, songText } from "./listen.js?v=4";
 import { enablePlaylistDrag } from "./playlist-drag.js";
 
 const get = (id) => document.getElementById(id);
@@ -21,7 +21,7 @@ const searchForm = get("search-form");
 const discoverySearchResults = get("discovery-search-results");
 const youtubeResultsTab = get("youtube-results-tab");
 const libraryResultsTab = get("library-results-tab");
-const resultTabs = [youtubeResultsTab, libraryResultsTab];
+const resultTabs = [libraryResultsTab, youtubeResultsTab];
 const searchResults = get("search-results");
 const youtubeRecordings = get("youtube-recordings");
 const youtubeMessage = get("youtube-message");
@@ -39,11 +39,11 @@ const undoDuration = 10_000;
 const undoTimers = new Map();
 const playlistPanel = get("playlist-panel");
 const stationPlaylistTab = get("station-playlist-tab");
-const downloadedSongsTab = get("downloaded-songs-tab");
-const playlistTabs = [stationPlaylistTab, downloadedSongsTab];
-const downloadedSongsPanel = get("downloaded-songs-panel");
-const downloadedSongsList = get("downloaded-songs-list");
-const downloadedSongsEmpty = get("downloaded-songs-empty");
+const playlistLibraryTab = get("playlist-library-tab");
+const playlistTabs = [stationPlaylistTab, playlistLibraryTab];
+const playlistLibraryPanel = get("playlist-library-panel");
+const playlistLibraryList = get("playlist-library-list");
+const playlistLibraryEmpty = get("playlist-library-empty");
 const discoveryMessage = get("discovery-message");
 const playlistMessage = get("playlist-message");
 const searchMessage = get("search-message");
@@ -102,6 +102,8 @@ let currentPreview = null;
 let priorMute = null;
 let searchVersion = 0;
 let youtubeVersion = 0;
+let youtubeSearchStarted = false;
+let youtubeSearch = Promise.resolve();
 let youtubeMatches = [];
 let youtubePage = 1;
 let searchedQuery = null;
@@ -136,7 +138,7 @@ function openTab(selected, trackId, showUsage = false) {
   usageTrackId = showUsage ? trackId : null;
   selectTab(tabs, selected);
   if (selected === get("playlist-tab")) {
-    const view = trackId !== undefined && !showUsage ? downloadedSongsTab : stationPlaylistTab;
+    const view = trackId !== undefined && !showUsage ? playlistLibraryTab : stationPlaylistTab;
     selectTab(playlistTabs, view);
     showMessage(playlistMessage);
     refreshPlaylist(trackId).catch((error) => showMessage(playlistMessage, error.message));
@@ -152,6 +154,17 @@ function openPlaylistTab(selected) {
 function openResultTab(selected) {
   closeSongActions();
   selectTab(resultTabs, selected);
+  if (selected === youtubeResultsTab && !youtubeSearchStarted) {
+    youtubeSearchStarted = true;
+    const query = searchedQuery;
+    const version = youtubeVersion;
+    if (query) {
+      showMessage(youtubeMessage, "Searching YouTube…");
+      youtubeSearch = youtubeSearch.then(() => searchYoutube(query, version));
+    } else {
+      showMessage(youtubeMessage, "Enter a title or artist to search YouTube.");
+    }
+  }
 }
 
 function bindTabs(group, activate) {
@@ -202,11 +215,12 @@ function setSignedIn(signedIn) {
   }
   searchVersion += 1;
   youtubeVersion += 1;
+  youtubeSearchStarted = false;
   searchedQuery = null;
   playlistVersion += 1;
   playlistList.replaceChildren();
-  downloadedSongsList.replaceChildren();
-  downloadedSongsEmpty.hidden = true;
+  playlistLibraryList.replaceChildren();
+  playlistLibraryEmpty.hidden = true;
   searchResults.replaceChildren();
   youtubeMatches = [];
   renderYoutubePage();
@@ -301,7 +315,7 @@ request("/session")
 
 function focusSong(trackId, entryId = null) {
   if (!playlistPanel.hidden) {
-    const list = downloadedSongsPanel.hidden ? playlistList : downloadedSongsList;
+    const list = playlistLibraryPanel.hidden ? playlistList : playlistLibraryList;
     const row = list === playlistList && entryId !== null
       ? `[data-entry-id="${entryId}"]`
       : `[data-track-id="${trackId}"]`;
@@ -392,10 +406,10 @@ async function refreshPlaylist(focusTrack, focusEntry = null) {
   for (const { track } of order.entries) {
     entryCounts.set(track.id, (entryCounts.get(track.id) ?? 0) + 1);
   }
-  downloadedSongsList.replaceChildren(
+  playlistLibraryList.replaceChildren(
     ...library.map((track) => songRow(track, null, entryCounts.get(track.id) ?? 0)),
   );
-  downloadedSongsEmpty.hidden = library.length > 0;
+  playlistLibraryEmpty.hidden = library.length > 0;
   if (focusTrack !== undefined) {
     focusSong(focusTrack, focusEntry);
   }
@@ -479,15 +493,20 @@ function songRow(track, entryId, playlistCount = 0) {
   const options = [
     ["Preview", () => startPreview(track)],
     ["Edit details", () => openEditor(track)],
-    ["Add to playlist", () => openPlacement(track)],
   ];
   if (entryId === null) {
     options.push(["Delete song", () => confirmRecordingDeletion(track), "secondary danger"]);
+  } else {
+    options.push(["Add to playlist", () => openPlacement(track)]);
   }
   const details = songActions(track, options);
   row.append(entryText(track, entryId, playlistCount));
   if (entryId === null) {
-    row.append(details);
+    row.classList.add("library-row");
+    const controls = document.createElement("div");
+    controls.className = "library-row-controls";
+    controls.append(actionButton("Add to playlist", () => openPlacement(track), ""), details);
+    row.append(controls);
   } else {
     const controls = document.createElement("div");
     controls.className = "playlist-row-controls";
@@ -823,6 +842,7 @@ async function searchLibrary() {
     item.append(song, actions);
     return item;
   }));
+  return tracks.length > 0;
 }
 
 function confirmRecordingDeletion(track) {
@@ -841,13 +861,13 @@ deletionPanel.addEventListener("cancel", (event) => {
 deletionForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const track = deletingTrack;
-  const fromDownloadedSongs = !playlistPanel.hidden && !downloadedSongsPanel.hidden;
+  const fromPlaylistLibrary = !playlistPanel.hidden && !playlistLibraryPanel.hidden;
   withButton(deletionControls, deletionMessage, async () => {
     const response = await request(`/library/${track.id}?confirm=true`, { method: "DELETE" });
     deletionPanel.close();
-    const focusTarget = fromDownloadedSongs ? downloadedSongsTab : searchForm.elements.query;
+    const focusTarget = fromPlaylistLibrary ? playlistLibraryTab : searchForm.elements.query;
     focusTarget.focus();
-    const status = fromDownloadedSongs ? playlistMessage : discoveryMessage;
+    const status = fromPlaylistLibrary ? playlistMessage : discoveryMessage;
     showMessage(status, response.status === 202
       ? "The recording will be deleted when it finishes on air." : "Recording deleted.");
     for (const item of playlistRemovals.querySelectorAll(`[data-removed-track-id="${track.id}"]`)) {
@@ -940,7 +960,7 @@ async function processYoutubeImports() {
         setYoutubeImportStage(job, "", readyMessage(response.status));
         job.actions.append(actionButton("Add to playlist", () => openPlacement(track)));
         refreshLibraryResults();
-        if (!playlistPanel.hidden && !downloadedSongsPanel.hidden) {
+        if (!playlistPanel.hidden && !playlistLibraryPanel.hidden) {
           refreshPlaylist().catch((error) => showMessage(playlistMessage, error.message));
         }
       } catch (error) {
@@ -1006,15 +1026,10 @@ for (const [button, step] of [[youtubePrevious, -1], [youtubeNext, 1]]) {
   });
 }
 
-async function searchYoutube(query) {
-  const version = ++youtubeVersion;
-  youtubeMatches = [];
-  renderYoutubePage();
-  if (!query) {
-    showMessage(youtubeMessage, "Enter a title or artist to search YouTube.");
+async function searchYoutube(query, version) {
+  if (version !== youtubeVersion) {
     return;
   }
-  showMessage(youtubeMessage, "Searching YouTube…");
   try {
     const response = await request("/youtube?" + new URLSearchParams({ q: query }));
     const recordings = await response.json();
@@ -1034,11 +1049,26 @@ searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const query = new FormData(searchForm).get("query").trim();
   searchedQuery = query;
+  youtubeVersion += 1;
+  youtubeSearchStarted = false;
+  youtubeMatches = [];
+  renderYoutubePage();
+  showMessage(youtubeMessage);
   discoverySearchResults.hidden = false;
-  openResultTab(query ? youtubeResultsTab : libraryResultsTab);
+  openResultTab(libraryResultsTab);
   searchResults.replaceChildren();
   showMessage(searchMessage, "Searching music library…");
-  withButton(event.submitter, discoveryMessage, () => Promise.all([searchLibrary(), searchYoutube(query)]));
+  withButton(event.submitter, discoveryMessage, async () => {
+    const hasMatches = await searchLibrary();
+    if (query && hasMatches === false && !youtubeSearchStarted) {
+      const focused = document.activeElement;
+      const focusInLibrary = focused === libraryResultsTab || get("library-results").contains(focused);
+      openResultTab(youtubeResultsTab);
+      if (focusInLibrary) {
+        youtubeResultsTab.focus();
+      }
+    }
+  });
 });
 
 recordingInput.addEventListener("change", () => {

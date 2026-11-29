@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Al Qubtan Restaurants Radio</title>
-  <link rel="stylesheet" href="/static/listen.css?v=3">
-  <script type="module" src="/static/listen.js?v=3"></script>
-  <script type="module" src="/static/management.js?v=3"></script>
+  <link rel="stylesheet" href="/static/listen.css?v=4">
+  <script type="module" src="/static/listen.js?v=4"></script>
+  <script type="module" src="/static/management.js?v=4"></script>
 </head>
 <body>
   <header class="masthead">
@@ -29,37 +29,38 @@
       </div>
 
       <section id="listen-panel" aria-labelledby="listen-heading">
-        <div class="player-top">
+        <div class="player-card">
           <div class="player-info">
             <h1 id="listen-heading" data-i18n="Listen">Listen</h1>
             <p id="broadcast-state" class="broadcast-state" role="status" data-i18n="Ready to play">Ready to play</p>
-            <p id="device-state" class="device-state" role="status" hidden>
-              <span data-i18n="This device is connected">This device is connected</span>
-            </p>
-            <p id="playback-message" class="playback-message" role="status" hidden data-i18n="Reconnecting">Reconnecting</p>
           </div>
           <div class="playback-control">
-            <button id="playback" type="button" data-i18n="Play">Play</button>
-            <button id="skip" type="button" aria-label="Skip track" data-i18n-aria-label="Skip track" aria-disabled="true" hidden></button>
+            <div class="playback-buttons">
+              <button id="playback" type="button" data-i18n="Play">Play</button>
+              <button id="skip" type="button" aria-label="Skip track" data-i18n-aria-label="Skip track" aria-disabled="true" hidden></button>
+            </div>
+            <p id="device-state" class="device-state" role="status"></p>
+          </div>
+          <div class="player-tracks">
+            <dl class="track-list" id="idle-track" aria-live="polite" hidden>
+              <div>
+                <dt data-i18n="Starts with">Starts with</dt>
+                <dd><strong id="starts-with-title" dir="auto"></strong><span id="starts-with-artist" dir="auto"></span></dd>
+              </div>
+            </dl>
+            <dl class="track-list" id="tracks" aria-live="polite" hidden>
+              <div class="on-air-track">
+                <dt data-i18n="On air">On air</dt>
+                <dd><strong id="on-air-title" dir="auto"></strong><span id="on-air-artist" dir="auto"></span></dd>
+              </div>
+              <div id="up-next-track">
+                <dt data-i18n="Up next">Up next</dt>
+                <dd><strong id="up-next-title" dir="auto"></strong><span id="up-next-artist" dir="auto"></span></dd>
+              </div>
+            </dl>
           </div>
         </div>
         <audio id="player" preload="none"></audio>
-        <dl class="track-list" id="idle-track" aria-live="polite" hidden>
-          <div>
-            <dt data-i18n="Starts with">Starts with</dt>
-            <dd><strong id="starts-with-title" dir="auto"></strong><span id="starts-with-artist" dir="auto"></span></dd>
-          </div>
-        </dl>
-        <dl class="track-list" id="tracks" aria-live="polite" hidden>
-          <div class="on-air-track">
-            <dt data-i18n="On air">On air</dt>
-            <dd><strong id="on-air-title" dir="auto"></strong><span id="on-air-artist" dir="auto"></span></dd>
-          </div>
-          <div id="up-next-track">
-            <dt data-i18n="Up next">Up next</dt>
-            <dd><strong id="up-next-title" dir="auto"></strong><span id="up-next-artist" dir="auto"></span></dd>
-          </div>
-        </dl>
         <details id="sign-in">
           <summary data-i18n="Manager sign-in">Manager sign-in</summary>
           <form id="sign-in-form" class="fields">
@@ -75,7 +76,7 @@
         <h2 data-i18n="Playlist Management">Playlist Management</h2>
         <div class="section-tabs" role="tablist" aria-label="Playlist views" data-i18n-aria-label="Playlist views">
           <button id="station-playlist-tab" type="button" role="tab" aria-controls="playlist-order-panel" aria-selected="true" data-i18n="Station playlist">Station playlist</button>
-          <button id="downloaded-songs-tab" type="button" role="tab" aria-controls="downloaded-songs-panel" aria-selected="false" tabindex="-1" data-i18n="Downloaded songs">Downloaded songs</button>
+          <button id="playlist-library-tab" type="button" role="tab" aria-controls="playlist-library-panel" aria-selected="false" tabindex="-1" data-i18n="Music library">Music library</button>
         </div>
         <p id="playlist-message" class="message" role="status" hidden></p>
         <form id="metadata-form" class="fields" hidden>
@@ -89,9 +90,9 @@
         <section id="playlist-order-panel" role="tabpanel" aria-labelledby="station-playlist-tab" tabindex="0">
           <ol id="playlist-list" class="song-list"></ol>
         </section>
-        <section id="downloaded-songs-panel" class="tab-card" role="tabpanel" aria-labelledby="downloaded-songs-tab" tabindex="0" hidden>
-          <p id="downloaded-songs-empty" class="message" data-i18n="No downloaded songs." hidden>No downloaded songs.</p>
-          <ul id="downloaded-songs-list" class="song-list"></ul>
+        <section id="playlist-library-panel" class="tab-card" role="tabpanel" aria-labelledby="playlist-library-tab" tabindex="0" hidden>
+          <p id="playlist-library-empty" class="message" data-i18n="No songs in the music library." hidden>No songs in the music library.</p>
+          <ul id="playlist-library-list" class="song-list"></ul>
         </section>
       </section>
 
@@ -129,10 +130,14 @@
         </details>
         <div id="discovery-search-results" hidden>
           <div class="section-tabs" role="tablist" aria-label="Search results" data-i18n-aria-label="Search results">
-            <button id="youtube-results-tab" type="button" role="tab" aria-controls="youtube-results" aria-selected="true" data-i18n="YouTube">YouTube</button>
-            <button id="library-results-tab" type="button" role="tab" aria-controls="library-results" aria-selected="false" tabindex="-1" data-i18n="Music library">Music library</button>
+            <button id="library-results-tab" type="button" role="tab" aria-controls="library-results" aria-selected="true" data-i18n="Music library">Music library</button>
+            <button id="youtube-results-tab" type="button" role="tab" aria-controls="youtube-results" aria-selected="false" tabindex="-1" data-i18n="Search YouTube">Search YouTube</button>
           </div>
-          <section id="youtube-results" class="tab-card" role="tabpanel" aria-labelledby="youtube-results-tab" tabindex="0">
+          <section id="library-results" class="tab-card" role="tabpanel" aria-labelledby="library-results-tab" tabindex="0">
+            <p id="search-message" class="message" role="status" hidden></p>
+            <ul id="search-results" class="song-list"></ul>
+          </section>
+          <section id="youtube-results" class="tab-card" role="tabpanel" aria-labelledby="youtube-results-tab" tabindex="0" hidden>
             <p id="youtube-message" class="message" role="status" hidden></p>
             <ul id="youtube-recordings" class="song-list"></ul>
             <nav id="youtube-pagination" aria-label="YouTube result pages" data-i18n-aria-label="YouTube result pages" hidden>
@@ -140,10 +145,6 @@
               <span role="status"><span data-i18n="Page">Page</span> <bdi id="youtube-page"></bdi> <span data-i18n="of">of</span> <bdi id="youtube-page-count"></bdi></span>
               <button id="youtube-next" class="secondary" type="button" aria-controls="youtube-recordings" data-i18n="Next">Next</button>
             </nav>
-          </section>
-          <section id="library-results" class="tab-card" role="tabpanel" aria-labelledby="library-results-tab" tabindex="0" hidden>
-            <p id="search-message" class="message" role="status" hidden></p>
-            <ul id="search-results" class="song-list"></ul>
           </section>
         </div>
       </section>

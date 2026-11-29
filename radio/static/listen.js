@@ -1,8 +1,7 @@
-import { setLabel } from "./language.js?v=3";
+import { setLabel } from "./language.js?v=5";
 
 const player = document.querySelector("#player");
 const playback = document.querySelector("#playback");
-const playbackMessage = document.querySelector("#playback-message");
 const broadcastState = document.querySelector("#broadcast-state");
 const deviceState = document.querySelector("#device-state");
 const tracks = document.querySelector("#tracks");
@@ -18,6 +17,7 @@ const startsWithArtist = document.querySelector("#starts-with-artist");
 const RETRY_DELAY_MS = 2000;
 const PLAYBACK_TIMEOUT_MS = 8000;
 let wantsPlayback = false;
+let broadcastOnAir = false;
 let stationUnavailable = false;
 let playbackAttempt = 0;
 let retryTimer;
@@ -28,7 +28,6 @@ function disconnect() {
   playbackAttempt += 1;
   clearTimeout(retryTimer);
   clearTimeout(playbackTimeout);
-  deviceState.hidden = true;
   player.pause();
   player.removeAttribute("src");
   player.load();
@@ -39,7 +38,7 @@ function reconnect() {
     return;
   }
   disconnect();
-  playbackMessage.hidden = false;
+  updateLabel(deviceState, "Reconnecting…");
   retryTimer = setTimeout(connect, RETRY_DELAY_MS);
 }
 
@@ -69,12 +68,13 @@ async function connect() {
 
 playback.addEventListener("click", () => {
   wantsPlayback = !wantsPlayback;
-  setLabel(playback, wantsPlayback ? "Stop" : "Play");
+  updatePlaybackButton();
   if (wantsPlayback) {
+    updateLabel(deviceState, stationUnavailable ? "" : "Connecting…");
     connect();
   } else {
     disconnect();
-    playbackMessage.hidden = true;
+    updateLabel(deviceState, "");
   }
 });
 
@@ -84,15 +84,22 @@ player.addEventListener("waiting", waitForPlayback);
 player.addEventListener("playing", () => {
   clearTimeout(playbackTimeout);
   if (wantsPlayback && player.hasAttribute("src")) {
-    playbackMessage.hidden = true;
-    deviceState.hidden = false;
+    updateLabel(deviceState, "This device is connected");
   }
 });
 
-function showBroadcastState(message) {
-  if (broadcastState.dataset.i18n !== message) {
-    setLabel(broadcastState, message);
+function updateLabel(element, label) {
+  if (element.dataset.i18n !== label) {
+    setLabel(element, label);
   }
+}
+
+function updatePlaybackButton() {
+  updateLabel(playback, wantsPlayback ? "Stop listening" : broadcastOnAir ? "Join live" : "Play");
+}
+
+function showBroadcastState(message) {
+  updateLabel(broadcastState, message);
   broadcastState.hidden = false;
   tracks.hidden = true;
 }
@@ -111,8 +118,9 @@ function updateAvailability(unavailable) {
   if (wantsPlayback) {
     if (stationUnavailable) {
       disconnect();
-      playbackMessage.hidden = true;
+      updateLabel(deviceState, "");
     } else {
+      updateLabel(deviceState, "Reconnecting…");
       connect();
     }
   }
@@ -127,6 +135,7 @@ async function refreshBroadcast() {
     const {
       on_air: onAir, up_next: upNext, starts_with: startsWith, unavailable, failed_entry_ids: failedEntryIds,
     } = await response.json();
+    broadcastOnAir = Boolean(onAir) && !unavailable;
     updateAvailability(unavailable);
     broadcastUpdates.dispatchEvent(new CustomEvent("status", {
       detail: {
@@ -156,10 +165,12 @@ async function refreshBroadcast() {
     }
     idleTrack.hidden = !startsWith;
   } catch {
+    broadcastOnAir = false;
     broadcastUpdates.dispatchEvent(new Event("status-error"));
     showBroadcastState("Station status unavailable");
     idleTrack.hidden = true;
   } finally {
+    updatePlaybackButton();
     setTimeout(refreshBroadcast, 1000);
   }
 }

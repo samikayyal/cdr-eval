@@ -1,5 +1,5 @@
-import { setLabel } from "./language.js?v=3";
-import { broadcastUpdates, songText } from "./listen.js?v=3";
+import { setLabel } from "./language.js?v=5";
+import { broadcastUpdates, songText } from "./listen.js?v=5";
 import { enablePlaylistDrag } from "./playlist-drag.js";
 
 const get = (id) => document.getElementById(id);
@@ -1035,7 +1035,7 @@ searchForm.addEventListener("submit", (event) => {
   const query = new FormData(searchForm).get("query").trim();
   searchedQuery = query;
   discoverySearchResults.hidden = false;
-  openResultTab(query ? youtubeResultsTab : libraryResultsTab);
+  openResultTab(youtubeResultsTab);
   searchResults.replaceChildren();
   showMessage(searchMessage, "Searching music library…");
   withButton(event.submitter, discoveryMessage, () => Promise.all([searchLibrary(), searchYoutube(query)]));

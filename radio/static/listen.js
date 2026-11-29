@@ -1,4 +1,4 @@
-import { setLabel } from "./language.js?v=4";
+import { setLabel } from "./language.js?v=5";
 
 const player = document.querySelector("#player");
 const playback = document.querySelector("#playback");
